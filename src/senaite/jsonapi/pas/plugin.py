@@ -230,7 +230,10 @@ def get_signing_secret(userid):
     userid = api.to_utf8(userid, default=None)
     if not userid:
         return None
-    data = get_keystorage().get(userid)
+    # Do not create the storage on read: this runs for every request that
+    # carries a token
+    storage = IAnnotations(api.get_portal()).get(KEY_STORAGE) or {}
+    data = storage.get(userid)
     if not data:
         return None
     return data.get("key")
