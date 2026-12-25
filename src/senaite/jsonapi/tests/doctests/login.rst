@@ -19,6 +19,7 @@ Needed Imports:
     >>> from plone.app.testing import TEST_USER_PASSWORD
     >>> from plone.testing.zope import Browser
     >>> from senaite.jsonapi.pas.plugin import create_token
+    >>> from senaite.jsonapi.pas.plugin import get_signing_secret
     >>> from senaite.jsonapi.pas.plugin import rotate_secret
     >>> from senaite.jsonapi.pas.plugin import timestamp
 
@@ -65,6 +66,15 @@ the cookie auth plugin before the route runs:
     True
 
     >>> data["expires"] > timestamp()
+    True
+
+The first login of a user stores the secret its tokens are signed with. A
+login request cannot carry the CSRF token, because the client has none yet, so
+the route is exempt from the CSRF protection of plone.protect. Otherwise the
+secret would be discarded, and the token issued would never verify:
+
+    >>> _ = transaction.begin()
+    >>> get_signing_secret(TEST_USER_ID) is not None
     True
 
 The response also sets the JWT as an HttpOnly, Secure cookie. The

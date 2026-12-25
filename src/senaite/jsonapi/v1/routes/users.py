@@ -184,6 +184,11 @@ def login(context, request):
     cookie so subsequent requests can be authenticated either via
     ``Authorization: Bearer <token>`` or via the cookie.
     """
+    # A login request cannot carry the CSRF token, because the client has
+    # none yet. Without this, plone.protect discards the signing secret that
+    # the first login of a user creates, and the token issued never verifies
+    req.disable_csrf_protection()
+
     # extract the data
     __ac_name = request.get("__ac_name", None)
     __ac_password = request.get("__ac_password", None)
