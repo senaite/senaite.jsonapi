@@ -30,6 +30,7 @@ Changelog
    served by a `set<Name>` setter keep working, and objects updated
    through a custom `IUpdate` adapter handle their payload themselves.
 
+- #121 Return only the objects the user is allowed to view from a search
 - #120 Keep the signing secret of the first login with the CSRF protection on
 - #119 Fix file fields not removable through the API and invalid base64 stored
 - #113 Carry an error's status instead of applying it on construction
