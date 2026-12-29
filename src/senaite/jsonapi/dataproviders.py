@@ -20,11 +20,13 @@
 
 from AccessControl import Unauthorized
 from Acquisition import aq_base
+from bika.lims.api.security import check_permission
 from bika.lims.interfaces import IAnalysis
 from plone.dexterity.interfaces import IDexterityContent
 from Products.Archetypes.interfaces import IBaseObject
 from Products.CMFCore.interfaces import ISiteRoot
 from Products.ZCatalog.interfaces import ICatalogBrain
+from senaite.core.permissions import ViewResults
 from senaite.jsonapi import api
 from senaite.jsonapi import logger
 from senaite.jsonapi.interfaces import ICatalog
@@ -247,7 +249,7 @@ class AnalysisDataProvider(Base):
         out = {}
 
         get_formatted = getattr(self.context, "getFormattedResult", None)
-        if callable(get_formatted):
+        if callable(get_formatted) and self.can_view_results():
             out["getFormattedResult"] = get_formatted(html=False)
 
         is_retest = getattr(self.context, "isRetest", None)
@@ -255,6 +257,11 @@ class AnalysisDataProvider(Base):
             out["isRetest"] = is_retest()
 
         return out
+
+    def can_view_results(self):
+        """Checks if the current user is allowed to see the result
+        """
+        return check_permission(ViewResults, self.context)
 
 
 class SiteRootDataProvider(Base):
