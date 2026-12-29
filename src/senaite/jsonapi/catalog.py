@@ -19,7 +19,10 @@
 # Some rights reserved, see README and LICENSE.
 
 from bika.lims import api as senaiteapi
+from bika.lims.api.security import check_permission
 from DateTime import DateTime
+from Products.CMFCore.permissions import ManagePortal
+from Products.CMFCore.permissions import View
 from Products.ZCTextIndex.ZCTextIndex import ZCTextIndex
 from senaite.core.api import dtime
 from senaite.jsonapi import api
@@ -69,9 +72,16 @@ class Catalog(object):
         if not brains:
             return []
 
+        # A catalog without the index for the allowed roles and users does
+        # not filter the results by the permissions of the current user
+        catalog = brains[0].aq_parent
+        if not self.is_secured(catalog):
+            brains = filter(self.is_viewable, brains)
+            if not brains:
+                return []
+
         # DateIndex only supports minute-level precision, so we must
         # post-filter results for second-level accuracy
-        catalog = brains[0].aq_parent
         indexes = catalog.Indexes
         schema = catalog.schema()
 
@@ -107,6 +117,28 @@ class Catalog(object):
         reverse = query.get("sort_order") == "descending"
         return sorted(brains, key=lambda brain: getattr(brain, sort_on, None),
                       reverse=reverse)
+
+    def is_secured(self, catalog):
+        """Checks if the catalog returns the allowed results only
+
+        :param catalog: Catalog tool
+        :returns: True if the catalog filters its results by the permissions
+            of the current user, or if the user is allowed to see them all
+        """
+        if "allowedRolesAndUsers" in catalog.indexes():
+            return True
+        return check_permission(ManagePortal, self.context)
+
+    def is_viewable(self, brain):
+        """Checks if the current user is allowed to view the object
+
+        :param brain: Catalog brain
+        :returns: True if the user has the View permission for the object
+        """
+        obj = senaiteapi.get_object(brain, default=None)
+        if obj is None:
+            return False
+        return check_permission(View, obj)
 
     def __call__(self, query):
         return self.search(query)
