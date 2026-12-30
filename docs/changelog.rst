@@ -30,6 +30,17 @@ Changelog
    served by a `set<Name>` setter keep working, and objects updated
    through a custom `IUpdate` adapter handle their payload themselves.
 
+.. note::
+
+   Create, update, delete, push and partition requests authenticated by a
+   session cookie, the Plone one or the `token` cookie of the JSON Web
+   Token, are now refused (HTTP 403) without the CSRF token (#122). Send it
+   in the `X-CSRF-TOKEN` header or in the `_authenticator` field.
+   Integrations that log in through `/login` and send the cookie back must
+   send the JSON Web Token in the `Authorization: Bearer` header instead,
+   or use Basic auth. Requests without a session cookie are not affected.
+
+- #122 Check the CSRF token of write requests authenticated by a cookie
 - #120 Keep the signing secret of the first login with the CSRF protection on
 - #119 Fix file fields not removable through the API and invalid base64 stored
 - #113 Carry an error's status instead of applying it on construction

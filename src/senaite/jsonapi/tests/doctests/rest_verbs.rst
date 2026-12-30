@@ -39,14 +39,16 @@ Functional Helpers:
 The verbs are issued through the browser's underlying WebTest app,
 which supports arbitrary HTTP methods and shares the logged-in cookie
 jar. Data is form-encoded, matching the POST helper above; the update
-route merges the form into the request record.
+route merges the form into the request record. The app does not send
+the headers of the browser, so the CSRF token is passed explicitly:
 
     >>> def send(method, path, data=None):
     ...     url = "{}/{}".format(api_url, path)
     ...     verb = getattr(browser.testapp, method.lower())
+    ...     headers = {"X-CSRF-TOKEN": self.get_csrf_token()}
     ...     if data is None:
-    ...         return verb(url, expect_errors=True)
-    ...     return verb(url, data, expect_errors=True)
+    ...         return verb(url, headers=headers, expect_errors=True)
+    ...     return verb(url, data, headers=headers, expect_errors=True)
 
 Variables:
 

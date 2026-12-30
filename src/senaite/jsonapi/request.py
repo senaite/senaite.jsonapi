@@ -23,9 +23,13 @@ import urlparse
 
 import pkg_resources
 
+from bika.lims import api as bika_api
+from plone import api as ploneapi
 from senaite.core.api.catalog import to_searchable_text_qs
 from senaite.jsonapi import logger
 from senaite.jsonapi import underscore as _
+from senaite.jsonapi.config import JWT_COOKIE_ID
+from senaite.jsonapi.config import JWT_HEADER_ID
 from zope import interface
 from zope.globalrequest import getRequest
 
@@ -40,6 +44,12 @@ else:
 
 # These values evaluate to True
 TRUE_VALUES = ["y", "yes", "1", "true", True]
+
+# Plugins of the Plone PAS that authenticate the user by a cookie
+SESSION_PLUGINS = ("session", "credentials_cookie_auth")
+
+# Name of the field that carries the CSRF token of plone.protect
+CSRF_TOKEN_FIELD = "_authenticator"
 
 
 def get_request():
@@ -60,6 +70,74 @@ def disable_csrf_protection():
     request = get_request()
     interface.alsoProvides(request, IDisableCSRFProtection)
     return True
+
+
+def get_session_cookie_names():
+    """Returns the names of the cookies that authenticate the user: the one
+    of the Plone session and the one of the JSON Web Token
+    """
+    names = set([JWT_COOKIE_ID])
+    acl_users = bika_api.get_tool("acl_users")
+    for plugin_id in SESSION_PLUGINS:
+        plugin = acl_users._getOb(plugin_id, None)
+        name = getattr(plugin, "cookie_name", None)
+        if name:
+            names.add(name)
+    return names
+
+
+def has_session_cookie():
+    """Returns whether the request carries a cookie that authenticates the
+    user. A browser sends its cookies with the requests to the site, also
+    with those that a page on another site makes it send
+    """
+    request = get_request()
+    names = get_session_cookie_names()
+    return any(request.cookies.get(name) for name in names)
+
+
+def has_token_header():
+    """Returns whether the request carries a JSON Web Token in a header. A
+    page on another site cannot make a browser send a header of its choice
+    """
+    request = get_request()
+    # Zope consumes the Authorization header, but keeps its value
+    auth = request._auth or ""  # noqa
+    if auth[:7].lower() == "bearer ":
+        return True
+    return bool(request.getHeader(JWT_HEADER_ID))
+
+
+def check_csrf_token():
+    """Checks the CSRF token of a request that changes data, if a page on
+    another site could have made a browser send it
+
+    The request of a user authenticated by a session cookie must carry the
+    token, in the `X-CSRF-TOKEN` header or in the `_authenticator` field, as
+    any other request that changes data in the site. A request without a
+    session cookie, or with a JSON Web Token in a header, comes from an API
+    client: the CSRF protection is disabled for it.
+
+    :raises ForbiddenError: if the request has no valid CSRF token
+    """
+    if not HAS_PLONE_PROTECT:
+        return disable_csrf_protection()
+
+    if not has_session_cookie() or has_token_header():
+        return disable_csrf_protection()
+
+    # plone.protect does not check the requests of anonymous users either
+    if ploneapi.user.is_anonymous():
+        return disable_csrf_protection()
+
+    request = get_request()
+    authenticator = bika_api.get_view("authenticator", request=request)
+    if not authenticator.verify():
+        from senaite.jsonapi.exceptions import ForbiddenError
+        raise ForbiddenError(
+            "Missing or invalid CSRF token: a request authenticated by a "
+            "session cookie must send the token in the X-CSRF-TOKEN header")
+    return False
 
 
 def get_form():
@@ -257,6 +335,9 @@ def get_request_data():
 
     # When using requests.post, the data is stored as a dict in request.form
     out_data.update(request.form)
+
+    # The CSRF token is not data
+    out_data.pop(CSRF_TOKEN_FIELD, None)
 
     out_data = _.convert(out_data, _.to_list)
     return out_data

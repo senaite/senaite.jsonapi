@@ -85,7 +85,7 @@ def create_items(portal_type=None, uid=None, endpoint=None, **kw):
     3. Otherwise the payload must provide `parent_uid` or `parent_path`
        (handled by `find_target_container`).
     """
-    req.disable_csrf_protection()
+    req.check_csrf_token()
 
     container = uid and get_object_by_uid(uid) or None
     records = req.get_request_data()
@@ -151,7 +151,7 @@ def update_items(portal_type=None, uid=None, endpoint=None, **kw):
     2. Otherwise, each record must carry a `uid`, `path`, or
        `parent_path` + `id` so the object can be resolved.
     """
-    req.disable_csrf_protection()
+    req.check_csrf_token()
 
     records = req.get_request_data()
 
@@ -192,7 +192,7 @@ def delete_items(portal_type=None, uid=None, endpoint=None, **kw):
     fall through to `deactivate_object`, which prevents them from
     transitioning via workflow guards.
     """
-    req.disable_csrf_protection()
+    req.check_csrf_token()
 
     objects = find_objects(uid=uid)
 

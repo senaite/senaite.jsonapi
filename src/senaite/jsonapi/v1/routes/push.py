@@ -32,8 +32,7 @@ from zope.component import queryAdapter
 @add_route("/push", "senaite.jsonapi.v1.push", methods=["POST"])
 def push(context, request):
 
-    # disable CSRF
-    req.disable_csrf_protection()
+    req.check_csrf_token()
 
     # Cannot push being an anonymous user!
     if api.is_anonymous():
