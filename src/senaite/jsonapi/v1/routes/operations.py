@@ -76,7 +76,7 @@ def partition(context, request):
     later. The selected analyses are moved from the primary into the
     partition.
     """
-    req.disable_csrf_protection()
+    req.check_csrf_token()
 
     records = req.get_request_data()
     created = []

@@ -20,6 +20,8 @@
 
 import transaction
 import unittest2 as unittest
+from AccessControl.SecurityManagement import getSecurityManager
+from AccessControl.SecurityManagement import setSecurityManager
 from plone.app.testing import PLONE_FIXTURE
 from plone.app.testing import SITE_OWNER_NAME
 from plone.app.testing import TEST_USER_ID
@@ -164,7 +166,20 @@ class SimpleTestCase(unittest.TestCase):
             browser.getControl("Password").value = password
             browser.getControl("Log in").click()
             self.assertTrue("You are now logged in" in browser.contents)
+            # The requests authenticated by the session cookie that change
+            # data must carry the CSRF token, as those of a page of the site
+            browser.addHeader("X-CSRF-TOKEN", self.get_csrf_token(username))
         return browser
+
+    def get_csrf_token(self, username=TEST_USER_NAME):
+        """Returns a CSRF token of plone.protect for the given user
+        """
+        security_manager = getSecurityManager()
+        login(self.portal, username)
+        try:
+            return createToken()
+        finally:
+            setSecurityManager(security_manager)
 
 
 class FunctionalTestCase(unittest.TestCase):

@@ -158,6 +158,26 @@ deployments) the cookie will not round-trip and clients must use the
 `Authorization: Bearer` header instead.
 
 
+CSRF token
+~~~~~~~~~~
+
+A browser sends its cookies with every request to the site, also with
+those that a page on another site makes it send. So a request that
+changes data (`create`, `update`, `delete`, `push`, `partition`) and is
+authenticated by a session cookie, the `__ac` cookie or the `token`
+cookie, must carry the CSRF token of plone.protect, in the
+`X-CSRF-TOKEN` header or in the `_authenticator` field of a form-encoded
+body (a key of a JSON body is not read). Without a valid token the
+request is refused with HTTP 403.
+
+A page of the site gets the token from the `@@authenticator` view, e.g.
+with the path expression `context/@@authenticator/token` in a page
+template. The jQuery requests of a page are sent with the token by
+plone.protect already. The requests that send the JSON Web Token in a
+header (`Authorization: Bearer` or `X-JWT-Auth-Token`), and those
+without a session cookie, such as Basic auth, need no token.
+
+
 Try it
 ------
 
