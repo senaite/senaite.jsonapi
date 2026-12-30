@@ -166,8 +166,9 @@ those that a page on another site makes it send. So a request that
 changes data (`create`, `update`, `delete`, `push`, `partition`) and is
 authenticated by a session cookie, the `__ac` cookie or the `token`
 cookie, must carry the CSRF token of plone.protect, in the
-`X-CSRF-TOKEN` header or in the `_authenticator` field. Without a valid
-token the request is refused with HTTP 403.
+`X-CSRF-TOKEN` header or in the `_authenticator` field of a form-encoded
+body (a key of a JSON body is not read). Without a valid token the
+request is refused with HTTP 403.
 
 A page of the site gets the token from the `@@authenticator` view, e.g.
 with the path expression `context/@@authenticator/token` in a page

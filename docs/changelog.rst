@@ -35,7 +35,8 @@ Changelog
    Create, update, delete, push and partition requests authenticated by a
    session cookie, the Plone one or the `token` cookie of the JSON Web
    Token, are now refused (HTTP 403) without the CSRF token (#122). Send it
-   in the `X-CSRF-TOKEN` header or in the `_authenticator` field.
+   in the `X-CSRF-TOKEN` header, or in the `_authenticator` field of a
+   form-encoded body.
    Integrations that log in through `/login` and send the cookie back must
    send the JSON Web Token in the `Authorization: Bearer` header instead,
    or use Basic auth. Requests without a session cookie are not affected.

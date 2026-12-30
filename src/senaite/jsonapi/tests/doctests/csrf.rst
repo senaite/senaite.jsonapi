@@ -21,11 +21,13 @@ Needed Imports:
     >>> import transaction
     >>> import urllib
     >>> from base64 import b64encode
+    >>> from bika.lims import api
     >>> from plone.app.testing import setRoles
     >>> from plone.app.testing import TEST_USER_ID
     >>> from plone.app.testing import TEST_USER_NAME
     >>> from plone.app.testing import TEST_USER_PASSWORD
     >>> from plone.testing.zope import Browser
+    >>> from senaite.jsonapi import request as req
     >>> from senaite.jsonapi.pas.plugin import create_token
 
 Functional Helpers:
@@ -37,12 +39,13 @@ Functional Helpers:
     ...     b.raiseHttpErrors = False
     ...     return b
 
-    >>> def cookie_browser():
+    >>> def cookie_browser(username=TEST_USER_NAME,
+    ...                    password=TEST_USER_PASSWORD):
     ...     # logged in with the Plone login form, without the CSRF token
     ...     b = fresh_browser()
     ...     b.open(portal_url)
-    ...     b.getControl("Login Name").value = TEST_USER_NAME
-    ...     b.getControl("Password").value = TEST_USER_PASSWORD
+    ...     b.getControl("Login Name").value = username
+    ...     b.getControl("Password").value = password
     ...     b.getControl("Log in").click()
     ...     return b
 
@@ -54,12 +57,26 @@ Functional Helpers:
     ...     b.post(url, urllib.urlencode(data, doseq=True))
     ...     return get_status(b)
 
+    >>> def post_json(b, path, data):
+    ...     url = "{}/{}".format(api_url, path)
+    ...     b.post(url, json.dumps(data), "application/json")
+    ...     return get_status(b)
+
+    >>> def csrf_refused(b):
+    ...     # a permission error is a 403 too: check the message
+    ...     message = "Missing or invalid CSRF token"
+    ...     return get_status(b) == 403 and message in b.contents
+
     >>> def get_title(b):
     ...     return str(json.loads(b.contents)["items"][0]["title"])
 
     >>> def get_client_titles():
     ...     transaction.begin()
     ...     return [client.Title() for client in portal.clients.objectValues()]
+
+    >>> def is_active(uid):
+    ...     transaction.begin()
+    ...     return api.is_active(api.get_object_by_uid(uid))
 
 Variables:
 
@@ -126,19 +143,78 @@ The same for a token that is not valid:
     >>> "Bad Token" in get_client_titles()
     False
 
-Every route that changes data checks the token:
+The token is bound to the user: the one of another user is not valid.
+
+    >>> browser = cookie_browser("test_labmanager_0", "test_labmanager_0")
+    >>> browser.addHeader("X-CSRF-TOKEN", self.get_csrf_token())
+    >>> post(browser, "update/{}".format(client_uid), {"title": "Changed"})
+    403
+    >>> csrf_refused(browser)
+    True
+
+Every route that changes data checks the token, and changes nothing:
 
     >>> browser = cookie_browser()
     >>> post(browser, "update/{}".format(client_uid), {"title": "Changed"})
     403
+    >>> csrf_refused(browser)
+    True
     >>> post(browser, "delete/{}".format(client_uid), {})
     403
+    >>> csrf_refused(browser)
+    True
     >>> post(browser, "push", {"consumer": "senaite.jsonapi.tests.dummy"})
     403
+    >>> csrf_refused(browser)
+    True
     >>> post(browser, "partition", {"uid": client_uid})
     403
+    >>> csrf_refused(browser)
+    True
     >>> get_client_titles().count("Header Token")
     1
+    >>> is_active(client_uid)
+    True
+
+The same for the REST verbs. They go through the WebTest app of the
+browser, which shares its cookies:
+
+    >>> url = "{}/{}".format(api_url, client_uid)
+    >>> resp = browser.testapp.patch(url, {"title": "Changed"},
+    ...                              expect_errors=True)
+    >>> resp.status_int
+    403
+    >>> "Missing or invalid CSRF token" in resp.body
+    True
+    >>> resp = browser.testapp.put(url, {"title": "Changed"},
+    ...                            expect_errors=True)
+    >>> resp.status_int
+    403
+    >>> resp = browser.testapp.delete(url, expect_errors=True)
+    >>> resp.status_int
+    403
+    >>> "Changed" in get_client_titles()
+    False
+    >>> is_active(client_uid)
+    True
+
+A request with a JSON body sends the token in the header. The
+`_authenticator` key of the JSON body is not read:
+
+    >>> browser = cookie_browser()
+    >>> post_json(browser, "update", {"uid": client_uid,
+    ...                               "title": "Changed",
+    ...                               "_authenticator": self.get_csrf_token()})
+    403
+    >>> csrf_refused(browser)
+    True
+
+    >>> browser.addHeader("X-CSRF-TOKEN", self.get_csrf_token())
+    >>> post_json(browser, "update", {"uid": client_uid,
+    ...                               "title": "JSON Token"})
+    200
+    >>> get_title(browser)
+    'JSON Token'
 
 The cookie of the JSON Web Token authenticates the browser as well, so it
 needs the token too:
@@ -150,7 +226,20 @@ needs the token too:
     >>> browser.cookies["token"] = token
     >>> post(browser, "update/{}".format(client_uid), {"title": "Changed"})
     403
+    >>> csrf_refused(browser)
+    True
     >>> "Changed" in get_client_titles()
+    False
+
+A session cookie that does not authenticate leaves the user anonymous. The
+request is answered as before, not with a CSRF error:
+
+    >>> browser = fresh_browser()
+    >>> browser.open(portal_url)
+    >>> browser.cookies["__ac"] = "not-a-valid-session"
+    >>> post(browser, "push", {"consumer": "senaite.jsonapi.tests.dummy"})
+    401
+    >>> csrf_refused(browser)
     False
 
 The login route is not checked: the client has no token before it logs in.
@@ -159,6 +248,18 @@ The login route is not checked: the client has no token before it logs in.
     >>> browser.open("{}/login".format(api_url))
     >>> get_status(browser)
     200
+
+
+The session cookie is the one the PAS plugins of the site use:
+
+    >>> sorted(req.get_session_cookie_names())
+    ['__ac', 'token']
+    >>> session = portal.acl_users.session
+    >>> session.cookie_name = "__senaite"
+    >>> sorted(req.get_session_cookie_names())
+    ['__ac', '__senaite', 'token']
+    >>> session.cookie_name = "__ac"
+    >>> transaction.abort()
 
 
 API clients

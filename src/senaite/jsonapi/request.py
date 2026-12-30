@@ -113,10 +113,10 @@ def check_csrf_token():
     another site could have made a browser send it
 
     The request of a user authenticated by a session cookie must carry the
-    token, in the `X-CSRF-TOKEN` header or in the `_authenticator` field, as
-    any other request that changes data in the site. A request without a
-    session cookie, or with a JSON Web Token in a header, comes from an API
-    client: the CSRF protection is disabled for it.
+    token, in the `X-CSRF-TOKEN` header or in the `_authenticator` field of a
+    form, as any other request that changes data in the site. A request
+    without a session cookie, or with a JSON Web Token in a header, comes
+    from an API client: the CSRF protection is disabled for it.
 
     :raises ForbiddenError: if the request has no valid CSRF token
     """
