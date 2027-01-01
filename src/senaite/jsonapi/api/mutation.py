@@ -37,7 +37,9 @@ import difflib
 
 import transaction
 from AccessControl import Unauthorized
+from AccessControl.Permissions import view as View
 from bika.lims import api as bika_api
+from bika.lims.api.security import check_permission
 from bika.lims.utils.analysisrequest import (
     create_analysisrequest as _create_ar,
 )
@@ -158,9 +160,7 @@ def update_items(portal_type=None, uid=None, endpoint=None, **kw):
     obj = get_object_by_uid(uid)
     if obj:
         record = records[0]
-        if not is_update_allowed(obj):
-            raise ForbiddenError(
-                "Update of {} is not allowed".format(bika_api.get_path(obj)))
+        ensure_update_allowed(obj)
         obj = update_object_with_data(obj, record, partial=True)
         return make_items_for([obj], endpoint=endpoint)
 
@@ -169,9 +169,7 @@ def update_items(portal_type=None, uid=None, endpoint=None, **kw):
         obj = get_object_by_record(record)
         if obj is None:
             continue
-        if not is_update_allowed(obj):
-            raise ForbiddenError(
-                "Update of {} is not allowed".format(bika_api.get_path(obj)))
+        ensure_update_allowed(obj)
         obj = update_object_with_data(obj, record, partial=True)
         results.append(obj)
 
@@ -454,8 +452,28 @@ def is_configuration(obj):
     return ILaboratory.providedBy(obj)
 
 
+def ensure_update_allowed(obj):
+    """Raises an error if `obj` may not be updated
+
+    The path of an object the user is not allowed to view is not given
+    away in the message.
+
+    :param obj: Content object
+    :raises ForbiddenError: if the update of the object is not allowed
+    """
+    if not check_permission(View, obj):
+        raise ForbiddenError("Update is not allowed")
+    if not is_update_allowed(obj):
+        raise ForbiddenError(
+            "Update of {} is not allowed".format(bika_api.get_path(obj)))
+
+
 def is_update_allowed(obj):
     """True if `obj` may be updated.
+
+    An object the current user is not allowed to view may not be updated:
+    the permissions of its fields alone say nothing about the object, a
+    role can hold them for the whole site.
 
     Same denylist as `is_creation_allowed` (portal, bika_setup,
     senaite_setup), applied to the object's parent, plus an optional
@@ -467,6 +485,9 @@ def is_update_allowed(obj):
     Only their children stay read-only.
     """
     if bika_api.is_portal(obj):
+        return False
+
+    if not check_permission(View, obj):
         return False
 
     if not is_configuration(obj):
